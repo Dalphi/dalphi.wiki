@@ -1,5 +1,3 @@
-# Interfaces
-
 ## A more advanced interface example of the `text_nominal` type
 
 ```html
