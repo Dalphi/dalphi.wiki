@@ -1,4 +1,4 @@
-## A more advanced interface example of the `text_nominal` type
+## `text_nominal` type
 
 ```html
 <div class="description-container">
@@ -62,7 +62,7 @@ class text_nominal extends AnnotationIteration
 window.text_nominal = new text_nominal()
 ```
 
-## WIP: A more advanced interface example of the `ner_complete` type
+## WIP: `ner_complete` type
 
 ```html
 <div class="description-container">
