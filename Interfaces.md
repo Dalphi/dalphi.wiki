@@ -4,9 +4,8 @@
 <div class="description-container">
     <h1>Paragraph Classification</h1>
     <p>
-        Choose wether the text below contains a real person name or not.
+        Choose whether the text below contains a real person name or not.
     </p>
-    
     {{#options}}
         <button class="btn btn-secondary annotation-button" onclick="window.text_nominal.annotateWith('{{.}}')">
             {{.}}
@@ -16,12 +15,11 @@
         Skip this document
     </button>
 </div>
-
 <div class="row paragraph-container">
     <div class="col-xs-12 col-sm-8 offset-sm-2">
         <p>
             {{{content}}}
-        </p>  
+        </p>
     </div>
 </div>
 ```
