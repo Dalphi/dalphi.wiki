@@ -65,89 +65,136 @@ window.text_nominal = new text_nominal()
 ## WIP: `ner_complete` type
 
 ```html
-<div class="description-container">
-    <h1>Named Enity Recognition</h1>
+<div class="row description-container">
+  <h1 class="col-xs-12 col-sm-8">Named Enity Recognition</h1>
+  <div class="col-xs-12 col-sm-4 button-container">
     <button class="btn btn-secondary annotation-button" onclick="window.ner_complete.skip()">
-        Skip this document
+      Skip this document
     </button>
+  </div>
 </div>
 
-<div class="row paragraph-container">
-    <div class="col-xs-12 col-sm-8 offset-sm-2">
-      {{#content}}
-        <div class="paragraph">
-          {{#.}}
-            <div class="sentence">
-              {{#.}}
-                {{#annotation}}
-                  <span class="token {{annotation.label}}" data-token-length="{{annotation.length}}">
-                    {{term}}
-                  </span>
-                {{/annotation}}
-                {{^annotation}}
-                  <span class="token">
-                    {{term}}
-                  </span>
-                {{/annotation}}
-              {{/.}}
-            </div>
-          {{/.}}
-        </div>
-      {{/content}}
+<div class="paragraph-container">
+  {{#content}}
+    <div class="row">
+      <div class="col-xs-12 col-sm-2 hidden-xs-down paragraph-marker">
+        paragraph:
+      </div>
+      <div class="col-xs-12 col-sm-8 paragraph">
+        {{#.}}
+          <div class="sentence">
+            {{#.}}
+              {{#annotation}}
+                <span class="token {{annotation.label}}" data-token-length="{{annotation.length}}">
+                  {{term}}
+                </span>
+              {{/annotation}}
+              {{^annotation}}
+                <span class="token">
+                  {{term}}
+                </span>
+              {{/annotation}}
+            {{/.}}
+          </div>
+        {{/.}}
+      </div>
     </div>
+  {{/content}}
 </div>
 
-<button class="btn btn-secondary annotation-button" onclick="window.ner_complete.saveAnnotation()">
+<div class="col-xs-12 col-sm-4 offset-sm-8 button-container">
+  <button class="btn btn-secondary annotation-button" onclick="window.ner_complete.saveAnnotation()">
     Save annotation
-</button>
+  </button>
+</div>
 ```
 
 ```scss
+.button-container {
+  text-align: right;
+}
+
 .paragraph-container {
-    .paragraph {
-        background-color: #BBC2D1;
-        margin-bottom: 4rem;
-    }
+  margin-top: 2rem;
+
+  .paragraph-marker {
+    color: #EFEFEF;
+    font-style: italic;
+  }
+
+  .paragraph {
+    background-color: #BBC2D1;
+    margin-bottom: 4rem;
+  }
 }
 
 .sentence {
-    margin-bottom: 1rem;
+  margin-bottom: 1rem;
 }
 
 .token {
-    &.PER {
-        background-color: red;
-    }
-    
-    &.COM {
-        background-color: green;
-    }
+  &.PER {
+    background-color: red;
+  }
+
+  &.COM {
+    background-color: green;
+  }
 }
 ```
 
 ```coffee
 class ner_complete extends AnnotationIteration
-    # uncomment to overwrite interface registration at AnnotationLifecylce
-    constructor: ->
-      this.payload = undefined
-      super
-    #     $(document).keypress (e) ->
-    #         $buttons = $('.annotation-interface:not(.template) .annotation-button')
-    #         if e.which == 106
-    #             console.log 'pressed J; emulate left button click'
-    #             $buttons[0].click()
-    #         else if e.which == 107
-    #             console.log 'pressed K; emulate right button click'
-    #             $buttons[1].click()
-    #     super
 
-    # uncomment to overwrite standard mustache templating
-    iterate: (template, data) ->
-      this.payload = data
-      super.iterate(template, data)
+  _this = undefined
 
-    saveAnnotation: ->
-        this.saveChanges(this.payload)
+  # uncomment to overwrite interface registration at AnnotationLifecylce
+  constructor: ->
+    _this = this
+    this.payload = undefined
+    this.tokens = []
+
+    # iterate over all tokens and save them in an array
+    this.initTokens()
+
+    $('.token').click ->
+      console.log 'token was clicked!'
+
+    super
+
+  initTokens: ->
+    this.iterationMemory = { count: 0, kind: '' }
+    $('.token').each (index, element) ->
+      $token = $(element)
+      tokenKind = 'COM' if $token.hasClass('COM')
+      tokenKind = 'PER' if $token.hasClass('PER')
+
+      if _this.iterationMemory.count > 0
+        $token.addClass(_this.iterationMemory.kind)
+        _this.addTokenToList($token, _this.iterationMemory.kind)
+        _this.iterationMemory.count = _this.iterationMemory.count - 1
+
+      else if tokenKind
+        _this.addTokenToList($token, tokenKind)
+        tokenLength = $token.data('token-length')
+        if tokenLength > 1
+          _this.iterationMemory = { count: (tokenLength - 1), kind: tokenKind }
+
+    console.log this.tokens
+
+  addTokenToList: ($token, tokenKind) ->
+    tokenIndex = this.tokens.length
+    $token.data('token-id', tokenIndex)
+    this.tokens[tokenIndex] = {
+      $token: $token
+    }
+
+  iterate: (template, data) ->
+    this.payload = data
+    super.iterate(template, data)
+
+  saveAnnotation: ->
+      this.saveChanges(this.payload)
 
 window.ner_complete = new ner_complete()
 ```
