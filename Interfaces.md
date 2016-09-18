@@ -66,18 +66,29 @@ window.text_nominal = new text_nominal()
 
 ```html
 <div class="row description-container">
-  <h1 class="col-xs-12 col-sm-8">Named Enity Recognition</h1>
+  <h1 class="col-xs-12 col-sm-8">Named Entity Recognition</h1>
   <div class="col-xs-12 col-sm-4 button-container">
     <button class="btn btn-secondary annotation-button" onclick="window.ner_complete.skip()">
       Skip this document
     </button>
   </div>
 </div>
+<div class="row color-symbology-container">
+  <div class="col-xs-12 col-sm-2 container-description-marker">
+    color symbology:
+  </div>
+  <div class="col-xs-12 col-sm-10 color-symbology">
+    <span class="token PER">PER [1]</span>
+    <span class="token PER selected">PER selected</span>
+    <span class="token COM">COM [2]</span>
+    <span class="token COM selected">COM selected</span>
+  </div>
+</div>
 
 <div class="paragraph-container">
   {{#content}}
     <div class="row">
-      <div class="col-xs-12 col-sm-2 hidden-xs-down paragraph-marker">
+      <div class="col-xs-12 col-sm-2 hidden-xs-down container-description-marker">
         paragraph:
       </div>
       <div class="col-xs-12 col-sm-8 paragraph">
@@ -114,17 +125,34 @@ window.text_nominal = new text_nominal()
   text-align: right;
 }
 
-.paragraph-container {
-  margin-top: 2rem;
+.container-description-marker {
+  color: #C2C2C2;
+  font-style: italic;
+  text-align: right;
+}
 
-  .paragraph-marker {
-    color: #EFEFEF;
-    font-style: italic;
+.color-symbology-container {
+  margin-top: 1rem;
+
+  .color-symbology {
+    padding: 0;
+
+    span {
+      color: white;
+      padding: 2px 10px;
+    }
   }
 
+}
+
+.paragraph-container {
+  margin-top: 2rem;
+  padding-top: 1rem;
+
   .paragraph {
-    background-color: #BBC2D1;
+    background-color: #EFEFEF;
     margin-bottom: 4rem;
+    padding-top: 0.5rem;
   }
 }
 
@@ -134,11 +162,19 @@ window.text_nominal = new text_nominal()
 
 .token {
   &.PER {
-    background-color: red;
+    background-color: #93B449;
+
+    &.selected {
+      background-color: #BEE85E;
+    }
   }
 
   &.COM {
-    background-color: green;
+    background-color: #7A88A5;
+
+    &.selected {
+      background-color: #A4B7DE;
+    }
   }
 }
 ```
@@ -152,42 +188,182 @@ class ner_complete extends AnnotationIteration
   constructor: ->
     _this = this
     this.payload = undefined
+    this.$tokens = $('.paragraph-container .token')
     this.tokens = []
+    this.selectedTokenId = -1
+    this.keyMap = []
 
     # iterate over all tokens and save them in an array
     this.initTokens()
+    console.log this.tokens
 
-    $('.token').click ->
-      console.log 'token was clicked!'
+    $(document).keydown (e) ->
+      return unless _this.keyMap.indexOf(e.keyCode) == -1
+      _this.keyMap.push(e.keyCode)
+      _this.actionFromKeyEvent()
+
+    $(document).keyup (e) ->
+      index = _this.keyMap.indexOf(e.keyCode)
+      _this.keyMap.splice(index)
+
+    this.$tokens.click ->
+      $clickedToken = $(this)
+      tokenId = $clickedToken.data('token-id')
+
+      # handle the selection of a known token
+      if tokenId >= 0
+        _this.changeTokenState(_this.selectedTokenId, false)
+        _this.selectedTokenId = tokenId
+        _this.changeTokenState(_this.selectedTokenId, true)
+
+      else
+        index = $clickedToken.index('.paragraph-container .token')
+        _this.addNewToken($clickedToken, index)
 
     super
 
   initTokens: ->
-    this.iterationMemory = { count: 0, kind: '' }
-    $('.token').each (index, element) ->
+    this.iterationMemory = { count: 0, kind: '', leftSiblingIndex: -1 }
+    this.$tokens.each (index, element) ->
       $token = $(element)
-      tokenKind = 'COM' if $token.hasClass('COM')
-      tokenKind = 'PER' if $token.hasClass('PER')
+      kind = 'COM' if $token.hasClass('COM')
+      kind = 'PER' if $token.hasClass('PER')
 
+      # this is a subsequent annotation
       if _this.iterationMemory.count > 0
-        $token.addClass(_this.iterationMemory.kind)
-        _this.addTokenToList($token, _this.iterationMemory.kind)
+        kind = _this.iterationMemory.kind
+        leftSiblingIndex = _this.iterationMemory.leftSiblingIndex
+        tokenIndex = _this.addTokenToList($token, kind, index, leftSiblingIndex)
         _this.iterationMemory.count = _this.iterationMemory.count - 1
+        _this.iterationMemory.leftSiblingIndex = tokenIndex
 
-      else if tokenKind
-        _this.addTokenToList($token, tokenKind)
+      # this is a newly detected annotation
+      else if kind
+        tokenIndex = _this.addTokenToList($token, kind, index, -1)
         tokenLength = $token.data('token-length')
         if tokenLength > 1
-          _this.iterationMemory = { count: (tokenLength - 1), kind: tokenKind }
+          _this.iterationMemory = {
+            count: (tokenLength - 1),
+            kind: kind,
+            leftSiblingIndex: tokenIndex
+          }
 
-    console.log this.tokens
+  actionFromKeyEvent: ->
+    return if this.selectedTokenId < 0
 
-  addTokenToList: ($token, tokenKind) ->
+    keyIsPressed = (keyId) ->
+      _this.keyMap.indexOf(keyId) >= 0
+
+    # check if key 'd' is pressed
+    if keyIsPressed(68)
+      _this.removeTokenFromChunk('left') if keyIsPressed(37) # key '->'
+      _this.removeTokenFromChunk('right') if keyIsPressed(39) # key '->'
+
+    else
+      _this.changeTokenKind('PER') if keyIsPressed(49) # key '1'
+      _this.changeTokenKind('COM') if keyIsPressed(50) # key '2'
+      _this.addTokenToChunk('left') if keyIsPressed(37) # key '<-'
+      _this.addTokenToChunk('right') if keyIsPressed(39) # key '->'
+
+  addTokenToChunk: (side) ->
+    mostOuterTokenListIndex = this.getMostOuterTokenIndexFromChunk(this.selectedTokenId, side)
+    mostOuterToken = this.tokens[mostOuterTokenListIndex]
+    kind = mostOuterToken.kind
+    targetIndex = if side == 'left' then mostOuterToken.index - 1 else mostOuterToken.index + 1
+    return if targetIndex < 0 || targetIndex >= this.$tokens.length
+
+    $token = $(this.$tokens.get(targetIndex))
+    $token.addClass('selected')
+
+    if side == 'left'
+      newTokenIndex = _this.addTokenToList($token, kind, targetIndex, -1)
+      mostOuterToken.leftSiblingIndex = newTokenIndex
+      this.tokens[newTokenIndex].rightSiblingIndex = mostOuterTokenListIndex
+
+    else if side == 'right'
+      newTokenIndex = _this.addTokenToList($token, kind, targetIndex, mostOuterTokenListIndex)
+      mostOuterToken.rightSiblingIndex = newTokenIndex
+      this.tokens[newTokenIndex].leftSiblingIndex = mostOuterTokenListIndex
+
+
+  addNewToken: ($token, index) ->
+    newTokenIndex = _this.addTokenToList($token, 'PER', index, -1)
+    this.changeTokenState(this.selectedTokenId, false)
+    this.selectedTokenId = newTokenIndex
+    this.changeTokenState(this.selectedTokenId, true)
+
+  removeTokenFromChunk: (side) ->
+    mostOuterTokenListIndex = this.getMostOuterTokenIndexFromChunk(this.selectedTokenId, side)
+    mostOuterToken = this.tokens[mostOuterTokenListIndex]
+    return if mostOuterToken.leftSiblingIndex < 0 && mostOuterToken.rightSiblingIndex < 0
+
+    if side == 'left'
+      siblingIndex = mostOuterToken.rightSiblingIndex
+      this.tokens[siblingIndex].leftSiblingIndex = -1
+      mostOuterToken.rightSiblingIndex = -1
+
+    if side == 'right'
+      siblingIndex = mostOuterToken.leftSiblingIndex
+      this.tokens[siblingIndex].rightSiblingIndex = -1
+      mostOuterToken.leftSiblingIndex = -1
+
+    mostOuterToken.$token.removeClass(mostOuterToken.kind)
+    mostOuterToken.$token.removeClass('selected')
+    this.selectedTokenId = siblingIndex if this.selectedTokenId == mostOuterTokenListIndex
+
+  getMostOuterTokenIndexFromChunk: (chunkMemberIndex, side) ->
+    token = this.tokens[chunkMemberIndex]
+    return chunkMemberIndex if side == 'left' && token.leftSiblingIndex == -1
+    return chunkMemberIndex if side == 'right' && token.rightSiblingIndex == -1
+    return this.getMostOuterTokenIndexFromChunk(token.leftSiblingIndex, side) if side == 'left'
+    return this.getMostOuterTokenIndexFromChunk(token.rightSiblingIndex, side) if side == 'right'
+
+  changeTokenState: (tokenId, selected) ->
+    modifier = (token, selected) ->
+      token.$token.addClass('selected') if selected
+      token.$token.removeClass('selected') unless selected
+    this.tokenIterator(tokenId, modifier, selected)
+
+  changeTokenKind: (kind) ->
+    return if this.selectedTokenId < 0
+
+    console.log "change token kind to '#{kind}'"
+    modifier = (token, kind) ->
+      unless token.kind == kind
+        token.kind = kind
+        token.$token.removeClass('PER') if kind == 'COM'
+        token.$token.removeClass('COM') if kind == 'PER'
+        token.$token.addClass(kind)
+    this.tokenIterator(this.selectedTokenId, modifier, kind)
+
+  tokenIterator: (tokenId, modifier, args, leftDirection, rightDirection) ->
+    return if tokenId < 0
+    token = this.tokens[tokenId]
+    modifier(token, args)
+
+    # iterate recursively
+    if !rightDirection && token.leftSiblingIndex >= 0
+      this.tokenIterator(token.leftSiblingIndex, modifier, args, true, false)
+    if !leftDirection && token.rightSiblingIndex >= 0
+      this.tokenIterator(token.rightSiblingIndex, modifier, args, false, true)
+
+  addTokenToList: ($token, tokenKind, index, leftSiblingIndex) ->
     tokenIndex = this.tokens.length
+    $token.addClass(tokenKind)
     $token.data('token-id', tokenIndex)
     this.tokens[tokenIndex] = {
-      $token: $token
+      $token: $token,
+      index: index,
+      kind: tokenKind,
+      leftSiblingIndex: leftSiblingIndex,
+      rightSiblingIndex: -1
     }
+
+    if leftSiblingIndex >= 0
+      leftSibling = this.tokens[leftSiblingIndex]
+      leftSibling.rightSiblingIndex = tokenIndex
+
+    tokenIndex
 
   iterate: (template, data) ->
     this.payload = data
