@@ -1,1 +1,1 @@
-Welcome to the dalphi wiki!
+Check out our [DALPHI production presentation](https://dalphi.github.io/presentation/).
