@@ -214,6 +214,7 @@ class ner_complete extends AnnotationIteration
     this.$tokens = $('.paragraph-container .token')
     this.tokens = []
     this.selectedTokenId = -1
+    this.knownKeys = [8, 9, 16, 37, 39, 49, 50]
     this.keyMap = []
 
     # iterate over all tokens and save them in an array
@@ -221,28 +222,28 @@ class ner_complete extends AnnotationIteration
     console.log this.tokens
 
     $(document).keydown (e) ->
-      return false unless _this.keyMap.indexOf(e.keyCode) == -1
+      returnStatement = true
+      returnStatement = false if _this.knownKeys.indexOf(e.keyCode) >= 0
+
+      return returnStatement unless _this.keyMap.indexOf(e.keyCode) == -1
       _this.keyMap.push(e.keyCode)
       _this.actionFromKeyEvent()
-      return false
+      return returnStatement
 
     $(document).keyup (e) ->
-      index = _this.keyMap.indexOf(e.keyCode)
-      _this.keyMap.splice(index)
+      keyMapIndex = _this.keyMap.indexOf(e.keyCode)
+      _this.keyMap.splice(keyMapIndex)
 
     this.$tokens.click ->
       $clickedToken = $(this)
-      tokenId = $clickedToken.data('token-id')
+      tokenIndex = $clickedToken.data('token-id')
 
       # handle the selection of a known token
-      if tokenId >= 0
-        _this.changeTokenState(_this.selectedTokenId, false)
-        _this.selectedTokenId = tokenId
-        _this.changeTokenState(_this.selectedTokenId, true)
-
+      if tokenIndex >= 0
+        _this.selectChunkWithTokenIndex(tokenIndex)
       else
-        index = $clickedToken.index('.paragraph-container .token')
-        _this.addNewToken($clickedToken, index)
+        jQueryIndex = $clickedToken.index('.paragraph-container .token')
+        _this.addNewToken($clickedToken, jQueryIndex)
 
     super
 
@@ -257,14 +258,14 @@ class ner_complete extends AnnotationIteration
       if _this.iterationMemory.count > 0
         kind = _this.iterationMemory.kind
         leftSiblingIndex = _this.iterationMemory.leftSiblingIndex
-        tokenIndex = _this.addTokenToList($token, kind, index, leftSiblingIndex)
+        _this.addTokenToList($token, kind, index, leftSiblingIndex)
         _this.iterationMemory.count = _this.iterationMemory.count - 1
-        _this.iterationMemory.leftSiblingIndex = tokenIndex
+        _this.iterationMemory.leftSiblingIndex = index
         $token.addClass('right-end') if _this.iterationMemory.count == 0
 
       # this is a newly detected annotation
       else if kind
-        tokenIndex = _this.addTokenToList($token, kind, index, -1)
+        _this.addTokenToList($token, kind, index, -1)
         tokenLength = $token.data('token-length')
         $token.addClass('left-end')
         $token.addClass('right-end') if tokenLength == 1
@@ -272,7 +273,7 @@ class ner_complete extends AnnotationIteration
           _this.iterationMemory = {
             count: (tokenLength - 1),
             kind: kind,
-            leftSiblingIndex: tokenIndex
+            leftSiblingIndex: index
           }
 
   actionFromKeyEvent: ->
@@ -289,18 +290,20 @@ class ner_complete extends AnnotationIteration
     if keyIsPressed(16)
       _this.removeTokenFromChunk('left') if keyIsPressed(37) # key '->'
       _this.removeTokenFromChunk('right') if keyIsPressed(39) # key '->'
+      _this.selectNextChunk('left') if keyIsPressed(9) # key 'tab'
 
     else
       _this.changeTokenKind('PER') if keyIsPressed(49) # key '1'
       _this.changeTokenKind('COM') if keyIsPressed(50) # key '2'
       _this.addTokenToChunk('left') if keyIsPressed(37) # key '<-'
       _this.addTokenToChunk('right') if keyIsPressed(39) # key '->'
+      _this.selectNextChunk('right') if keyIsPressed(9) # key 'tab'
 
   addTokenToChunk: (side) ->
     mostOuterTokenListIndex = this.getMostOuterTokenIndexFromChunk(this.selectedTokenId, side)
     mostOuterToken = this.tokens[mostOuterTokenListIndex]
     kind = mostOuterToken.kind
-    targetIndex = if side == 'left' then mostOuterToken.index - 1 else mostOuterToken.index + 1
+    targetIndex = if side == 'left' then mostOuterTokenListIndex - 1 else mostOuterTokenListIndex + 1
     return if targetIndex < 0 || targetIndex >= this.$tokens.length
 
     mostOuterToken.$token.removeClass("#{side}-end")
@@ -308,21 +311,21 @@ class ner_complete extends AnnotationIteration
     $token.addClass("selected #{side}-end")
 
     if side == 'left'
-      newTokenIndex = _this.addTokenToList($token, kind, targetIndex, -1)
-      mostOuterToken.leftSiblingIndex = newTokenIndex
-      this.tokens[newTokenIndex].rightSiblingIndex = mostOuterTokenListIndex
+      _this.addTokenToList($token, kind, targetIndex, -1)
+      mostOuterToken.leftSiblingIndex = targetIndex
+      this.tokens[targetIndex].rightSiblingIndex = mostOuterTokenListIndex
 
     else if side == 'right'
-      newTokenIndex = _this.addTokenToList($token, kind, targetIndex, mostOuterTokenListIndex)
-      mostOuterToken.rightSiblingIndex = newTokenIndex
-      this.tokens[newTokenIndex].leftSiblingIndex = mostOuterTokenListIndex
+      _this.addTokenToList($token, kind, targetIndex, mostOuterTokenListIndex)
+      mostOuterToken.rightSiblingIndex = targetIndex
+      this.tokens[targetIndex].leftSiblingIndex = mostOuterTokenListIndex
 
   addNewToken: ($token, index) ->
-    newTokenIndex = _this.addTokenToList($token, 'PER', index, -1)
+    _this.addTokenToList($token, 'PER', index, -1)
     $token.addClass('left-end')
     $token.addClass('right-end')
     this.changeTokenState(this.selectedTokenId, false)
-    this.selectedTokenId = newTokenIndex
+    this.selectedTokenId = index
     this.changeTokenState(this.selectedTokenId, true)
 
   removeTokenFromChunk: (side) ->
@@ -335,7 +338,7 @@ class ner_complete extends AnnotationIteration
       this.tokens[siblingIndex].leftSiblingIndex = -1
       mostOuterToken.rightSiblingIndex = -1
 
-    if side == 'right'
+    else if side == 'right'
       siblingIndex = mostOuterToken.leftSiblingIndex
       this.tokens[siblingIndex].rightSiblingIndex = -1
       mostOuterToken.leftSiblingIndex = -1
@@ -359,6 +362,24 @@ class ner_complete extends AnnotationIteration
       token.leftSiblingIndex = -1
     this.tokenIterator(mostOuterTokenListIndex, modifier, false, false, true)
 
+  selectNextChunk: (side) ->
+    mostOuterTokenListIndex = this.getMostOuterTokenIndexFromChunk(this.selectedTokenId, side)
+    queryString = ":gt(#{mostOuterTokenListIndex}).left-end:first" if side == 'right'
+    queryString = ":lt(#{mostOuterTokenListIndex}).right-end:last" if side == 'left'
+    nextChunkId = $(".paragraph-container .token#{queryString}").data('token-id')
+    this.selectChunkWithTokenIndex(nextChunkId) if nextChunkId
+
+    unless nextChunkId
+      queryString = '.paragraph-container .token.left-end:first' if side == 'right'
+      queryString = '.paragraph-container .token.left-end:last' if side == 'left'
+      nextChunkId = $(queryString).data('token-id')
+      this.selectChunkWithTokenIndex(nextChunkId) if nextChunkId
+
+  selectChunkWithTokenIndex: (index) ->
+    this.changeTokenState(this.selectedTokenId, false)
+    this.changeTokenState(index, true)
+    this.selectedTokenId = index
+
   getMostOuterTokenIndexFromChunk: (chunkMemberIndex, side) ->
     token = this.tokens[chunkMemberIndex]
     return chunkMemberIndex if side == 'left' && token.leftSiblingIndex == -1
@@ -366,11 +387,11 @@ class ner_complete extends AnnotationIteration
     return this.getMostOuterTokenIndexFromChunk(token.leftSiblingIndex, side) if side == 'left'
     return this.getMostOuterTokenIndexFromChunk(token.rightSiblingIndex, side) if side == 'right'
 
-  changeTokenState: (tokenId, selected) ->
+  changeTokenState: (tokenIndex, selected) ->
     modifier = (token, selected) ->
       token.$token.addClass('selected') if selected
       token.$token.removeClass('selected') unless selected
-    this.tokenIterator(tokenId, modifier, selected)
+    this.tokenIterator(tokenIndex, modifier, selected)
 
   changeTokenKind: (kind) ->
     return if this.selectedTokenId < 0
@@ -384,9 +405,9 @@ class ner_complete extends AnnotationIteration
         token.$token.addClass(kind)
     this.tokenIterator(this.selectedTokenId, modifier, kind)
 
-  tokenIterator: (tokenId, modifier, args, leftDirection, rightDirection) ->
-    return if tokenId < 0
-    token = this.tokens[tokenId]
+  tokenIterator: (tokenIndex, modifier, args, leftDirection, rightDirection) ->
+    return if tokenIndex < 0
+    token = this.tokens[tokenIndex]
     modifier(token, args)
 
     # iterate recursively
@@ -396,10 +417,9 @@ class ner_complete extends AnnotationIteration
       this.tokenIterator(token.rightSiblingIndex, modifier, args, false, true)
 
   addTokenToList: ($token, tokenKind, index, leftSiblingIndex) ->
-    tokenIndex = this.tokens.length
     $token.addClass(tokenKind)
-    $token.data('token-id', tokenIndex)
-    this.tokens[tokenIndex] = {
+    $token.data('token-id', index)
+    this.tokens[index] = {
       $token: $token,
       index: index,
       kind: tokenKind,
@@ -409,9 +429,7 @@ class ner_complete extends AnnotationIteration
 
     if leftSiblingIndex >= 0
       leftSibling = this.tokens[leftSiblingIndex]
-      leftSibling.rightSiblingIndex = tokenIndex
-
-    tokenIndex
+      leftSibling.rightSiblingIndex = index
 
   render: (template, data) ->
     window.annotationDocumentPayload = data
