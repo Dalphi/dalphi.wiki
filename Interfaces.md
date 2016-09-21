@@ -211,7 +211,6 @@ class ner_complete extends AnnotationIteration
   # uncomment to overwrite interface registration at AnnotationLifecylce
   constructor: ->
     _this = this
-    this.payload = undefined
     this.$tokens = $('.paragraph-container .token')
     this.tokens = []
     this.selectedTokenId = -1
@@ -414,12 +413,13 @@ class ner_complete extends AnnotationIteration
 
     tokenIndex
 
-  iterate: (template, data) ->
-    this.payload = data
-    super.iterate(template, data)
+  render: (template, data) ->
+    window.annotationDocumentPayload = data
+    super
 
   saveAnnotation: ->
-      this.saveChanges(this.payload)
+    console.log 'TODO: the annotation will not be saved! (not implemented yet)'
+    this.saveChanges(window.annotationDocumentPayload)
 
 window.ner_complete = new ner_complete()
 ```
