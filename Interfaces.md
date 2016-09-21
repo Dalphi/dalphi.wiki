@@ -213,7 +213,7 @@ class ner_complete extends AnnotationIteration
     _this = this
     this.$tokens = $('.paragraph-container .token')
     this.tokens = []
-    this.selectedTokenId = -1
+    this.selectedTokenIndex = -1
     this.knownKeys = [8, 9, 16, 37, 39, 49, 50]
     this.keyMap = []
 
@@ -277,7 +277,7 @@ class ner_complete extends AnnotationIteration
           }
 
   actionFromKeyEvent: ->
-    return if this.selectedTokenId < 0
+    return if this.selectedTokenIndex < 0
 
     keyIsPressed = (keyId) ->
       _this.keyMap.indexOf(keyId) >= 0
@@ -300,7 +300,7 @@ class ner_complete extends AnnotationIteration
       _this.selectNextChunk('right') if keyIsPressed(9) # key 'tab'
 
   addTokenToChunk: (side) ->
-    mostOuterTokenListIndex = this.getMostOuterTokenIndexFromChunk(this.selectedTokenId, side)
+    mostOuterTokenListIndex = this.getMostOuterTokenIndexFromChunk(this.selectedTokenIndex, side)
     mostOuterToken = this.tokens[mostOuterTokenListIndex]
     kind = mostOuterToken.kind
     targetIndex = if side == 'left' then mostOuterTokenListIndex - 1 else mostOuterTokenListIndex + 1
@@ -324,12 +324,12 @@ class ner_complete extends AnnotationIteration
     _this.addTokenToList($token, 'PER', index, -1)
     $token.addClass('left-end')
     $token.addClass('right-end')
-    this.changeTokenState(this.selectedTokenId, false)
-    this.selectedTokenId = index
-    this.changeTokenState(this.selectedTokenId, true)
+    this.changeTokenState(this.selectedTokenIndex, false)
+    this.selectedTokenIndex = index
+    this.changeTokenState(this.selectedTokenIndex, true)
 
   removeTokenFromChunk: (side) ->
-    mostOuterTokenListIndex = this.getMostOuterTokenIndexFromChunk(this.selectedTokenId, side)
+    mostOuterTokenListIndex = this.getMostOuterTokenIndexFromChunk(this.selectedTokenIndex, side)
     mostOuterToken = this.tokens[mostOuterTokenListIndex]
     return if mostOuterToken.leftSiblingIndex < 0 && mostOuterToken.rightSiblingIndex < 0
 
@@ -349,10 +349,10 @@ class ner_complete extends AnnotationIteration
 
     mostOuterToken.$token.removeClass(mostOuterToken.kind)
     mostOuterToken.$token.removeClass('selected')
-    this.selectedTokenId = siblingIndex if this.selectedTokenId == mostOuterTokenListIndex
+    this.selectedTokenIndex = siblingIndex if this.selectedTokenIndex == mostOuterTokenListIndex
 
   removeCurrentChunk: ->
-    mostOuterTokenListIndex = this.getMostOuterTokenIndexFromChunk(this.selectedTokenId, 'left')
+    mostOuterTokenListIndex = this.getMostOuterTokenIndexFromChunk(this.selectedTokenIndex, 'left')
     modifier = (token, selected) ->
       token.$token.removeClass('PER COM left-end right-end selected')
       token.$token.data('token-id', -1)
@@ -363,22 +363,27 @@ class ner_complete extends AnnotationIteration
     this.tokenIterator(mostOuterTokenListIndex, modifier, false, false, true)
 
   selectNextChunk: (side) ->
-    mostOuterTokenListIndex = this.getMostOuterTokenIndexFromChunk(this.selectedTokenId, side)
-    queryString = ":gt(#{mostOuterTokenListIndex}).left-end:first" if side == 'right'
-    queryString = ":lt(#{mostOuterTokenListIndex}).right-end:last" if side == 'left'
-    nextChunkId = $(".paragraph-container .token#{queryString}").data('token-id')
-    this.selectChunkWithTokenIndex(nextChunkId) if nextChunkId
+    nextChunkId = this.findNextChunkIndex(this.selectedTokenIndex, side)
+    this.selectChunkWithTokenIndex(nextChunkId)
+
+  findNextChunkIndex: (startIndex, side) ->
+    if this.tokens[startIndex]
+      mostOuterTokenListIndex = this.getMostOuterTokenIndexFromChunk(startIndex, side)
+      queryString = ":gt(#{mostOuterTokenListIndex}).left-end:first" if side == 'right'
+      queryString = ":lt(#{mostOuterTokenListIndex}).right-end:last" if side == 'left'
+      nextChunkId = $(".paragraph-container .token#{queryString}").data('token-id')
 
     unless nextChunkId
       queryString = '.paragraph-container .token.left-end:first' if side == 'right'
       queryString = '.paragraph-container .token.left-end:last' if side == 'left'
       nextChunkId = $(queryString).data('token-id')
-      this.selectChunkWithTokenIndex(nextChunkId) if nextChunkId
+
+    return nextChunkId
 
   selectChunkWithTokenIndex: (index) ->
-    this.changeTokenState(this.selectedTokenId, false)
+    this.changeTokenState(this.selectedTokenIndex, false)
     this.changeTokenState(index, true)
-    this.selectedTokenId = index
+    this.selectedTokenIndex = index
 
   getMostOuterTokenIndexFromChunk: (chunkMemberIndex, side) ->
     token = this.tokens[chunkMemberIndex]
@@ -394,7 +399,7 @@ class ner_complete extends AnnotationIteration
     this.tokenIterator(tokenIndex, modifier, selected)
 
   changeTokenKind: (kind) ->
-    return if this.selectedTokenId < 0
+    return if this.selectedTokenIndex < 0
 
     console.log "change token kind to '#{kind}'"
     modifier = (token, kind) ->
@@ -403,7 +408,7 @@ class ner_complete extends AnnotationIteration
         token.$token.removeClass('PER') if kind == 'COM'
         token.$token.removeClass('COM') if kind == 'PER'
         token.$token.addClass(kind)
-    this.tokenIterator(this.selectedTokenId, modifier, kind)
+    this.tokenIterator(this.selectedTokenIndex, modifier, kind)
 
   tokenIterator: (tokenIndex, modifier, args, leftDirection, rightDirection) ->
     return if tokenIndex < 0
@@ -436,7 +441,11 @@ class ner_complete extends AnnotationIteration
     super
 
   saveAnnotation: ->
+    # collect all the annotations from the UI and save them as payload
+      # firstToken = this.findNextChunkIndex(0, 'right')
+    # while firstToken
     console.log 'TODO: the annotation will not be saved! (not implemented yet)'
+
     this.saveChanges(window.annotationDocumentPayload)
 
 window.ner_complete = new ner_complete()
