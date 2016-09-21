@@ -73,40 +73,36 @@ window.text_nominal = new text_nominal()
     </button>
   </div>
 </div>
-<div class="row color-symbology-container">
-  <div class="col-xs-12 col-sm-2 container-description-marker">
+<div class="row description-container">
+  <div class="col-xs-12 col-sm-2 marker">
     color symbology:
   </div>
   <div class="col-xs-12 col-sm-10 color-symbology">
-    <span class="token PER">PER [1]</span>
-    <span class="token PER selected">PER selected</span>
-    <span class="token COM">COM [2]</span>
-    <span class="token COM selected">COM selected</span>
+    <span class="token PER">PER</span>
+    <span class="token COM">COM</span>
   </div>
 </div>
 
 <div class="paragraph-container">
   {{#content}}
     <div class="row">
-      <div class="col-xs-12 col-sm-2 hidden-xs-down container-description-marker">
+      <div class="col-xs-12 col-sm-2 hidden-xs-down marker">
         paragraph:
       </div>
       <div class="col-xs-12 col-sm-8 paragraph">
         {{#.}}
-          <div class="sentence">
-            {{#.}}
-              {{#annotation}}
-                <span class="token {{annotation.label}}" data-token-length="{{annotation.length}}">
-                  {{term}}
-                </span>
-              {{/annotation}}
-              {{^annotation}}
-                <span class="token">
-                  {{term}}
-                </span>
-              {{/annotation}}
-            {{/.}}
-          </div>
+          {{#.}}
+            {{#annotation}}
+              <span class="token {{annotation.label}}" data-token-length="{{annotation.length}}">
+                {{term}}
+              </span>
+            {{/annotation}}
+            {{^annotation}}
+              <span class="token">
+                {{term}}
+              </span>
+            {{/annotation}}
+          {{/.}}
         {{/.}}
       </div>
     </div>
@@ -125,13 +121,13 @@ window.text_nominal = new text_nominal()
   text-align: right;
 }
 
-.container-description-marker {
+.marker {
   color: #C2C2C2;
   font-style: italic;
   text-align: right;
 }
 
-.color-symbology-container {
+.description-container {
   margin-top: 1rem;
 
   .color-symbology {
@@ -142,7 +138,6 @@ window.text_nominal = new text_nominal()
       padding: 2px 10px;
     }
   }
-
 }
 
 .paragraph-container {
@@ -151,16 +146,20 @@ window.text_nominal = new text_nominal()
 
   .paragraph {
     background-color: #EFEFEF;
-    margin-bottom: 4rem;
-    padding-top: 0.5rem;
+    margin-bottom: 2rem;
+    padding: 0.4rem 0.7rem 0.5rem;
   }
 }
 
-.sentence {
-  margin-bottom: 1rem;
-}
-
 .token {
+  cursor: pointer;
+  padding: 0 0 0 2px;
+
+  &:not(.COM):not(.PER):hover {
+    background-color: #ffffff;
+    box-shadow: 0 0 10px 5px #ffffff;
+  }
+
   &.PER {
     background-color: #93B449;
 
@@ -175,6 +174,31 @@ window.text_nominal = new text_nominal()
     &.selected {
       background-color: #A4B7DE;
     }
+  }
+
+  &.selected {
+    border-top: 1px solid #f03232;
+    border-bottom: 1px solid #f03232;
+
+    &.left-end {
+      border-left: 1px solid #f03232;
+    }
+
+    &.right-end {
+      border-right: 1px solid #f03232;
+    }
+  }
+
+  &.left-end {
+    border-top-left-radius: 5px;
+    border-bottom-left-radius: 5px;
+    padding-left: 4px;
+  }
+
+  &.right-end {
+    border-top-right-radius: 5px;
+    border-bottom-right-radius: 5px;
+    padding-right: 2px;
   }
 }
 ```
@@ -198,9 +222,10 @@ class ner_complete extends AnnotationIteration
     console.log this.tokens
 
     $(document).keydown (e) ->
-      return unless _this.keyMap.indexOf(e.keyCode) == -1
+      return false unless _this.keyMap.indexOf(e.keyCode) == -1
       _this.keyMap.push(e.keyCode)
       _this.actionFromKeyEvent()
+      return false
 
     $(document).keyup (e) ->
       index = _this.keyMap.indexOf(e.keyCode)
@@ -236,11 +261,14 @@ class ner_complete extends AnnotationIteration
         tokenIndex = _this.addTokenToList($token, kind, index, leftSiblingIndex)
         _this.iterationMemory.count = _this.iterationMemory.count - 1
         _this.iterationMemory.leftSiblingIndex = tokenIndex
+        $token.addClass('right-end') if _this.iterationMemory.count == 0
 
       # this is a newly detected annotation
       else if kind
         tokenIndex = _this.addTokenToList($token, kind, index, -1)
         tokenLength = $token.data('token-length')
+        $token.addClass('left-end')
+        $token.addClass('right-end') if tokenLength == 1
         if tokenLength > 1
           _this.iterationMemory = {
             count: (tokenLength - 1),
@@ -254,8 +282,12 @@ class ner_complete extends AnnotationIteration
     keyIsPressed = (keyId) ->
       _this.keyMap.indexOf(keyId) >= 0
 
-    # check if key 'd' is pressed
-    if keyIsPressed(68)
+    # backspace
+    if keyIsPressed(8)
+      _this.removeCurrentChunk()
+
+    # shift
+    if keyIsPressed(16)
       _this.removeTokenFromChunk('left') if keyIsPressed(37) # key '->'
       _this.removeTokenFromChunk('right') if keyIsPressed(39) # key '->'
 
@@ -272,8 +304,9 @@ class ner_complete extends AnnotationIteration
     targetIndex = if side == 'left' then mostOuterToken.index - 1 else mostOuterToken.index + 1
     return if targetIndex < 0 || targetIndex >= this.$tokens.length
 
+    mostOuterToken.$token.removeClass("#{side}-end")
     $token = $(this.$tokens.get(targetIndex))
-    $token.addClass('selected')
+    $token.addClass("selected #{side}-end")
 
     if side == 'left'
       newTokenIndex = _this.addTokenToList($token, kind, targetIndex, -1)
@@ -285,9 +318,10 @@ class ner_complete extends AnnotationIteration
       mostOuterToken.rightSiblingIndex = newTokenIndex
       this.tokens[newTokenIndex].leftSiblingIndex = mostOuterTokenListIndex
 
-
   addNewToken: ($token, index) ->
     newTokenIndex = _this.addTokenToList($token, 'PER', index, -1)
+    $token.addClass('left-end')
+    $token.addClass('right-end')
     this.changeTokenState(this.selectedTokenId, false)
     this.selectedTokenId = newTokenIndex
     this.changeTokenState(this.selectedTokenId, true)
@@ -307,9 +341,24 @@ class ner_complete extends AnnotationIteration
       this.tokens[siblingIndex].rightSiblingIndex = -1
       mostOuterToken.leftSiblingIndex = -1
 
+    if siblingIndex >= 0
+      mostOuterToken.$token.removeClass("#{side}-end")
+      this.tokens[siblingIndex].$token.addClass("#{side}-end")
+
     mostOuterToken.$token.removeClass(mostOuterToken.kind)
     mostOuterToken.$token.removeClass('selected')
     this.selectedTokenId = siblingIndex if this.selectedTokenId == mostOuterTokenListIndex
+
+  removeCurrentChunk: ->
+    mostOuterTokenListIndex = this.getMostOuterTokenIndexFromChunk(this.selectedTokenId, 'left')
+    modifier = (token, selected) ->
+      token.$token.removeClass('PER COM left-end right-end selected')
+      token.$token.data('token-id', -1)
+      if token.leftSiblingIndex >= 0
+        leftSibling = _this.tokens[token.leftSiblingIndex]
+        leftSibling.rightSiblingIndex = -1
+      token.leftSiblingIndex = -1
+    this.tokenIterator(mostOuterTokenListIndex, modifier, false, false, true)
 
   getMostOuterTokenIndexFromChunk: (chunkMemberIndex, side) ->
     token = this.tokens[chunkMemberIndex]
