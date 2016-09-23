@@ -1,5 +1,3 @@
-# Interfaces
-
 Dalphi uses annotation document / problem specific annotation interfaces to display annotation documents in the most efficient way. That said, you have to develop your own annotation interfaces for your use case using HTML, CoffeeScript and SCSS. To give you a good point to start here is a simple example of a text nominal interface. It can be used to answer a question like "Is something the case?" -> "yes" / "no".
 
 A more advanced interface for NER applications can be found in [this repo](https://github.com/Dalphi/interface-ner_complete).
