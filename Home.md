@@ -1,1 +1,1 @@
-Check out our [DALPHI production presentation](https://dalphi.github.io/presentation/).
+Check out our [DALPHI product presentation](https://dalphi.github.io/presentation/).
